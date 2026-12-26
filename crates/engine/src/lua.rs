@@ -208,7 +208,7 @@ impl Inputs {
                 }
             }
             Input::Release(key) => self.held.retain(|k| *k != key),
-            Input::Move { .. } | Input::MiddleClick | Input::Skip(_) => {}
+            Input::Move { .. } | Input::MouseUp | Input::MiddleClick | Input::Skip(_) => {}
         }
     }
 

@@ -129,6 +129,10 @@ impl Engine {
                 }
                 return true;
             }
+            Input::MouseUp => {
+                self.extras.held = false;
+                return true;
+            }
             Input::Move { x, y } if waits => {
                 (self.pointer.x, self.pointer.y) = (x, y);
                 self.update_hover();

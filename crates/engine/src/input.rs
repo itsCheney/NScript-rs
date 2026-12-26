@@ -11,6 +11,9 @@ pub enum Input {
     Click,
     /// The left button goes down. [`Input::Click`] follows when it comes up.
     MouseDown,
+    /// The left button comes up, but not for a click, because a finger slid away or the window
+    /// lost the pointer.
+    MouseUp,
     RightClick,
     MiddleClick,
     WheelUp,

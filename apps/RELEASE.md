@@ -1,5 +1,6 @@
 New in this version:
 - When a game asks you to type something, such as a name, you can type it. Before, the game always got its default answer. This works on phones, on computers and in the browser, also with Japanese and Chinese input methods.
+- Save pages that can be dragged, as in 万华镜5, now react to clicks, so saving there works.
 - On phones and in the browser, the list of saves shows a picture of each scene that you save from now on.
 - On phones and in the browser, you can choose your own font for all games, under Settings.
 

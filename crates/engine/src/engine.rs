@@ -789,6 +789,7 @@ impl Engine {
             Input::Press(Key::Up) => self.move_to_button(1),
             Input::Press(Key::Down) => self.move_to_button(-1),
             Input::MouseDown
+            | Input::MouseUp
             | Input::MiddleClick
             | Input::WheelUp
             | Input::Press(_)

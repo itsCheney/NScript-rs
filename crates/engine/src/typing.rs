@@ -20,6 +20,8 @@ const USUAL_CELLS: usize = 40;
 const FEWEST_CELLS: usize = 8;
 const FIELD: u32 = 0xff20_2020;
 const EDGE: u32 = 0xffff_ffff;
+/// Darkens what is behind the question, as some games have a window that is hardly dark.
+const SHADE: u32 = 0xd800_0000;
 
 /// What the game asks the player to type.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -346,6 +348,29 @@ impl Engine {
         let x = (screen.w - self.menu_width(&answer)) / 2;
         let y = field.y + field.h + pitch[1] / 2;
         self.add_line(1, &answer, x, y, false);
+
+        // The pictures so far are the question and the field.
+        let bottom = y + pitch[1] + pitch[1] / 2;
+        if let Some(menu) = &mut self.menu {
+            let edges = menu.labels.iter().map(|label| {
+                let left = label.x.min(screen.w - label.x - label.width() as i32);
+                (left, label.y)
+            });
+            let (left, top) = edges.fold((x, y), |a, b| (a.0.min(b.0), a.1.min(b.1)));
+            let area = Rect::new(left, top, screen.w - 2 * left, bottom - top);
+            let area = Rect::new(
+                area.x - pitch[0],
+                area.y - pitch[1] / 2,
+                area.w + 2 * pitch[0],
+                area.h + pitch[1] / 2,
+            );
+            if let Some(area) = area.intersect(screen) {
+                let shade = Surface::new(area.w as u32, area.h as u32, SHADE);
+                let mut shade = Sprite::from_premultiplied(shade, still(1), self.now);
+                (shade.x, shade.y) = (area.x, area.y);
+                menu.labels.insert(0, shade);
+            }
+        }
     }
 
     /// Adds a picture to the page of the menu.

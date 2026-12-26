@@ -87,21 +87,32 @@ impl Gestures {
         Some(Input::Skip(true))
     }
 
+    fn is_pressed(&self) -> bool {
+        self.finger.is_some_and(|f| f.pressed)
+    }
+
     /// Ends all touches, for example because the app goes to the background.
     pub fn cancel(&mut self) -> Vec<Input> {
         let was_skipping = self.finger.is_some_and(|f| f.skipping);
+        let was_pressed = self.is_pressed();
         *self = Self::default();
-        was_skipping
-            .then_some(Input::Skip(false))
-            .into_iter()
-            .collect()
+        let skip = was_skipping.then_some(Input::Skip(false));
+        let up = was_pressed.then_some(Input::MouseUp);
+        skip.into_iter().chain(up).collect()
     }
 
     pub fn touch(&mut self, touch: Touch, now: u64, game: &Situation) -> Vec<Input> {
         match touch.phase {
             Phase::Down => self.down(touch, now, game),
             Phase::Move => self.moved(touch, game),
-            Phase::Up => self.up(touch, now, game),
+            Phase::Up => {
+                let was_pressed = self.is_pressed();
+                let mut input = self.up(touch, now, game);
+                if was_pressed && !self.is_pressed() && !input.contains(&Input::Click) {
+                    input.push(Input::MouseUp);
+                }
+                input
+            }
             Phase::Cancel => self.cancel(),
         }
     }
@@ -343,7 +354,8 @@ mod tests {
         // Slide off to choose nothing.
         g.touch(touch(Phase::Down, 0, 110.0, 125.0), 100, &game);
         g.touch(touch(Phase::Move, 0, 110.0, 300.0), 150, &game);
-        assert_eq!(g.touch(touch(Phase::Up, 0, 110.0, 300.0), 160, &game), []);
+        let up = g.touch(touch(Phase::Up, 0, 110.0, 300.0), 160, &game);
+        assert_eq!(up, [Input::MouseUp]);
         // Far away is beside the buttons.
         g.touch(touch(Phase::Down, 0, 10.0, 10.0), 200, &game);
         let up = g.touch(touch(Phase::Up, 0, 10.0, 10.0), 210, &game);

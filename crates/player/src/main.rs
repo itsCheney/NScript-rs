@@ -393,6 +393,7 @@ impl ApplicationHandler for Player {
                 // The release of a held key goes to another window.
                 self.alt_held = false;
                 self.input(Input::Skip(false));
+                self.input(Input::MouseUp);
             }
             _ => {}
         }

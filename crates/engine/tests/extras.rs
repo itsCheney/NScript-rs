@@ -212,6 +212,22 @@ fn a_button_can_answer_to_the_press_and_the_drag() {
 }
 
 #[test]
+fn a_script_can_wait_until_the_button_comes_up() {
+    let body = "*start\nbtndef clear\nbtn 1,0,0,50,50,0,0\nbtndown 1\nbtnwait %0\n\
+                *held\ninc %1\nwait 10\nisdown %2\nif %2=1 goto *held\ninc %3\nclick";
+    let mut game = Game::new("", body);
+    game.engine.input(Input::Move { x: 5, y: 5 });
+    game.input(Input::MouseDown);
+    assert_eq!(game.engine.next_change(), Some(1010));
+    game.engine.update(1010).unwrap();
+    game.engine.update(1020).unwrap();
+    assert_eq!([0, 1, 3].map(|n| game.int(n)), [1, 3, 0]);
+    game.engine.input(Input::MouseUp);
+    game.engine.update(1030).unwrap();
+    assert_eq!(game.int(3), 1);
+}
+
+#[test]
 fn clear_parts_of_a_button_can_let_clicks_through() {
     // The sprite of a string is clear between its two characters.
     let body = "*start\nbtndef \"\"\nlsp 1,\":s/20,20,20;#ffffffああ\",0,0\nspbtn 1,1\n\

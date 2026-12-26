@@ -341,7 +341,7 @@ impl Engine {
                 };
                 self.store(a.target(0), value)?;
             }
-            "isdown" => self.store(a.target(0), 0)?,
+            "isdown" => self.store(a.target(0), self.extras.held.into())?,
             "ispage" => {
                 self.store(a.target(0), (self.text_wait == TextWait::NewPage).into())?;
             }
