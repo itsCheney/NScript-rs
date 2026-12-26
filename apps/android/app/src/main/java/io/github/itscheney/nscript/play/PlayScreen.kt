@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,6 +159,12 @@ fun PlayScreen(model: AppViewModel, session: PlaySession) {
             }
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+
+    val question = state.question
+    if (question != null && state.stage == Stage.Playing) {
+        // A following question starts afresh.
+        key(question.number) { QuestionDialog(question) { session.answer(question.number, it) } }
     }
 
     when (val open = sheet) {

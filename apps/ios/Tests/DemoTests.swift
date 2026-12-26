@@ -88,6 +88,46 @@ final class DemoTests: XCTestCase {
         try picture("9-back")
     }
 
+    /// Plays apps/typing.
+    func testTyping() throws {
+        app.launch()
+        let tile = app.staticTexts["Typing"].firstMatch
+        wait(tile)
+        tile.tap()
+        let start = app.buttons["Start playing"]
+        if start.waitForExistence(timeout: 3) {
+            start.tap()
+        }
+        wait(text("ゲームです。"))
+        sleep(1)
+        tap(320, 200)
+        let field = app.textFields.firstMatch
+        wait(field)
+        sleep(1)
+        try picture("10-question")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        try picture("11-question-sideways")
+        // The keyboard must be open by itself.
+        app.typeText("ab")
+        try picture("12-typed")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        app.buttons["OK"].tap()
+        wait(text("花子abさん"))
+        try picture("13-answered")
+        tap(320, 200)
+        wait(text("おわり。"))
+        app.buttons["Games"].tap()
+        sleep(1)
+        app.terminate()
+        // The first game is the one played last.
+        app.launchArguments = ["-screen", "saves"]
+        app.launch()
+        sleep(3)
+        try picture("14-saves")
+    }
+
     func testScreens() throws {
         for language in ["en", "zh-Hans", "ja"] {
             for screen in ["settings", "saves", "add", "about"] {

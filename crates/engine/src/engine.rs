@@ -50,6 +50,8 @@ pub enum Request {
     MovieEnd,
     /// The window title, in the encoding of the script.
     Title(Vec<u8>),
+    /// The game was saved in the slot with this number.
+    Saved(i32),
     /// Something went wrong that the player should know, such as a save that was not written.
     Warning(String),
 }
@@ -739,6 +741,17 @@ impl Engine {
     pub fn input(&mut self, input: Input) {
         self.lua.inputs.note(input);
         if matches!(input, Input::Release(_)) || self.extra_input(input) {
+            return;
+        }
+        if self.extras.typing.is_some()
+            && let Input::Press(key) = input
+        {
+            // The application passes on the text itself.
+            match key {
+                Key::Enter => self.press_menu(1),
+                Key::Escape => self.press_menu(-1),
+                _ => {}
+            }
             return;
         }
         if self.text_settings.automatic && !matches!(input, Input::Move { .. } | Input::Skip(false))

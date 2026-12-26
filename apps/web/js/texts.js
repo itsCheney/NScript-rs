@@ -9,6 +9,7 @@ const T = {
   add_game: ['Add a game', '添加游戏', 'ゲームを追加'],
   back: ['Back', '返回', '戻る'],
   close: ['Close', '关闭', '閉じる'],
+  ok: ['OK', '确定', 'OK'],
   cancel: ['Cancel', '取消', 'キャンセル'],
   try_again: ['Try again', '重试', 'もう一度'],
 
@@ -131,6 +132,15 @@ const T = {
   no_saves: ['There are no saves yet.', '还没有存档。', 'セーブデータはまだありません。'],
   saves_came_one: ['{0} save file came in.', '已导入 {0} 个存档文件。', 'セーブファイルを {0} 個取り込みました。'],
   saves_came: ['{0} save files came in.', '已导入 {0} 个存档文件。', 'セーブファイルを {0} 個取り込みました。'],
+
+  game_font: ['Game font', '游戏字体', 'ゲームのフォント'],
+  font_automatic: ['Automatic', '自动', '自動'],
+  choose_font: ['Choose another font', '选择其他字体', '別のフォントを選ぶ'],
+  automatic_fonts: ['Use the automatic fonts', '改用自动字体', '自動のフォントに戻す'],
+  font_explained: [
+    'All games use this font, from the next time you open them. Characters that it lacks come from the usual fonts.',
+    '从下次打开起，所有游戏都使用此字体。其中缺少的字符会用通常的字体显示。',
+    'すべてのゲームで、次に開くときからこのフォントを使います。このフォントにない文字は、いつものフォントで表示します。'],
 
   language: ['Language', '语言', '言語'],
   language_auto: ['Automatic', '自动', '自動'],

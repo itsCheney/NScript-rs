@@ -22,11 +22,22 @@ struct PlayScreen: View {
     @State private var isWide = false
 
     var body: some View {
-        GeometryReader { safe in
-            GeometryReader { full in
-                content(size: full.size, insets: safe.safeAreaInsets)
+        ZStack {
+            GeometryReader { safe in
+                GeometryReader { full in
+                    content(size: full.size, insets: safe.safeAreaInsets)
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
+            // The keyboard of a question leaves the game as it is.
+            .ignoresSafeArea(.keyboard)
+            .accessibilityHidden(model.question != nil)
+            if let question = model.question {
+                QuestionCard(question: question) { text in
+                    model.answer(question.number, text)
+                }
+                .id(question.number)
+            }
         }
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden(isWide)

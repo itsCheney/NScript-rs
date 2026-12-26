@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 #[cfg(not(target_family = "wasm"))]
 use crate::receiver::Receiver;
 use crate::{
+    fonts,
     import::Import,
     library::{self, Places},
     player::{Command, Config, Player},
@@ -87,6 +88,20 @@ enum Request {
         id: String,
         path: PathBuf,
         name: String,
+    },
+
+    /// The font that the player chose for all games, or null: `{"name": ...}`.
+    Font {
+        folders: Folders,
+    },
+    /// Copies a font for all games. `name` is the name of its file. The answer is as for `font`.
+    SetFont {
+        folders: Folders,
+        path: PathBuf,
+        name: String,
+    },
+    RemoveFont {
+        folders: Folders,
     },
 
     /// Unpacks an archive at `path`. `name` is its name. The answer is a number for the
@@ -174,6 +189,12 @@ enum Request {
     Smooth {
         game: u64,
         on: bool,
+    },
+    /// Answers the `question` of the state that has this number.
+    Answer {
+        game: u64,
+        number: u32,
+        text: String,
     },
     ClearMessage {
         game: u64,
@@ -287,12 +308,12 @@ fn carry_out(request: Request) -> Result<Value, String> {
         Request::RemoveGame { folders, id } => {
             value(library::remove(&folders.places(&id)?).map_err(text)?)
         }
-        Request::Saves { folders, id } => value(saves::slots(&folders.places(&id)?.game)),
+        Request::Saves { folders, id } => value(saves::slots(&folders.places(&id)?)),
         Request::DeleteSave {
             folders,
             id,
             number,
-        } => value(saves::delete(&folders.places(&id)?.game, number).map_err(text)?),
+        } => value(saves::delete(&folders.places(&id)?, number).map_err(text)?),
         Request::ExportSaves { folders, id, path } => {
             value(saves::export(&folders.places(&id)?.game, &path).map_err(text)?)
         }
@@ -305,6 +326,13 @@ fn carry_out(request: Request) -> Result<Value, String> {
             let file = File::open(path).map_err(text)?;
             value(saves::import(file, &name, &folders.places(&id)?.game).map_err(text)?)
         }
+        Request::Font { folders } => value(fonts::chosen(&folders.data).map(|(_, info)| info)),
+        Request::SetFont {
+            folders,
+            path,
+            name,
+        } => value(fonts::choose(&folders.data, &path, &name)?),
+        Request::RemoveFont { folders } => value(fonts::remove(&folders.data).map_err(text)?),
         Request::StartImport {
             folders,
             path,
@@ -373,6 +401,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
             };
             let player = Player::start(Config {
                 places: folders.places(&id)?,
+                data: folders.data,
                 fonts: [japanese_font, chinese_font],
                 soundfont,
                 encoding,
@@ -406,6 +435,7 @@ fn carry_out(request: Request) -> Result<Value, String> {
         Request::HideText { game } => command(game, Command::HideText),
         Request::Next { game } => command(game, Command::Next),
         Request::Smooth { game, on } => command(game, Command::Smooth(on)),
+        Request::Answer { game, number, text } => command(game, Command::Answer(number, text)),
         Request::ClearMessage { game } => command(game, Command::ClearMessage),
         Request::Pause { game } => {
             let player = player(game).ok_or_else(|| translate("This game is closed."))?;
@@ -516,6 +546,64 @@ mod tests {
         // These must not wait for a game that is over.
         ok(json!({"call": "pause", "game": game}));
         ok(json!({"call": "close", "game": game}));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn typing_saving_and_an_own_font() {
+        let Some(font) = font() else {
+            eprintln!("skipped: no font");
+            return;
+        };
+        let root = temporary("typing");
+        let folders = json!({"games": root.join("games"), "data": root.join("data")});
+        let path = ok(json!({"call": "newFolder", "folders": folders}));
+        let script = "*define\ncaption \"Test\"\ngame\n*start\nあ\\\n\
+                      input $0,\"名前\",\"月\",6,0\n$0です。\\\nsavegame 3\nう\\\nend\n";
+        fs::write(Path::new(path.as_str().unwrap()).join("0.utf"), script).unwrap();
+        let id = ok(json!({"call": "adopt", "folders": folders, "path": path, "name": "x"}));
+
+        assert_eq!(ok(json!({"call": "font", "folders": folders})), Value::Null);
+        let choose = |path: &Path| json!({"call": "setFont", "folders": folders, "path": path, "name": "x.ttf"});
+        let wrong = call(&choose(&root.join("games/Test/0.utf")).to_string());
+        assert!(wrong.contains("not a font"), "{wrong}");
+        let chosen = ok(choose(&font));
+        assert!(!chosen["name"].as_str().unwrap().is_empty());
+        assert_eq!(ok(json!({"call": "font", "folders": folders})), chosen);
+        // The font of the player is not a game.
+        let library = ok(json!({"call": "library", "folders": folders}));
+        assert_eq!(library.as_array().unwrap().len(), 1);
+
+        // It is enough for a game.
+        let game = ok(json!({"call": "open", "folders": folders, "id": id}));
+        state(&game, |s| s["page"] == "あ" && s["waitsFor"] == "click");
+        ok(json!({"call": "next", "game": game}));
+        let question = state(&game, |s| s["question"].is_object())["question"].clone();
+        let expected = json!({
+            "number": 1, "text": "名前", "value": "月", "maxLength": 6, "isWide": false,
+            "isNumber": false,
+        });
+        assert_eq!(question, expected);
+        ok(json!({"call": "answer", "game": game, "number": 2, "text": "no"}));
+        ok(json!({"call": "answer", "game": game, "number": 1, "text": "花子ab子"}));
+        let seen = state(&game, |s| {
+            s["page"] == "花子abです。" && s["waitsFor"] == "click"
+        });
+        assert!(seen["question"].is_null());
+        ok(json!({"call": "next", "game": game}));
+        state(&game, |s| s["page"] == "う" && s["waitsFor"] == "click");
+        ok(json!({"call": "close", "game": game}));
+
+        let saves = ok(json!({"call": "saves", "folders": folders, "id": id}));
+        assert_eq!(saves[0]["number"], 3);
+        let picture = PathBuf::from(saves[0]["picture"].as_str().unwrap());
+        assert!(picture.exists());
+        ok(json!({"call": "deleteSave", "folders": folders, "id": id, "number": 3}));
+        assert!(!picture.exists());
+
+        ok(json!({"call": "removeFont", "folders": folders}));
+        ok(json!({"call": "removeFont", "folders": folders}));
+        assert_eq!(ok(json!({"call": "font", "folders": folders})), Value::Null);
         fs::remove_dir_all(root).unwrap();
     }
 

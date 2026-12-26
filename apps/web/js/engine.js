@@ -11,7 +11,7 @@ const KEYS = {
 const BUTTON = { leftDown: 0, leftUp: 1, right: 2, middle: 3, wheelUp: 4, wheelDown: 5, skip: 6, noSkip: 7 };
 const PHASE = { down: 0, move: 1, up: 2, cancel: 3 };
 /** Calls that change files. */
-const CHANGES = new Set(['removeGame', 'deleteSave', 'library']);
+const CHANGES = new Set(['removeGame', 'deleteSave', 'removeFont', 'library']);
 /** Pixels of a wheel or touch pad for one step. */
 const WHEEL = 40;
 
@@ -174,6 +174,11 @@ export class Engine {
     return this.#ask('importSaves', id, file);
   }
 
+  /** Makes a font file the font of all games. */
+  setFont(file) {
+    return this.#ask('setFont', file);
+  }
+
   async fileUrl(path) {
     const data = await this.#ask('file', path);
     if (!data) throw new Error(path);
@@ -241,7 +246,7 @@ function openSpeaker() {
 class Session extends EventTarget {
   state = {
     stage: 'loading', title: '', width: 0, height: 0, page: '', finishedPages: 0, waitsFor: 'time',
-    isAutomatic: false, isSkipping: false, menuIsOpen: false, message: null,
+    isAutomatic: false, isSkipping: false, menuIsOpen: false, message: null, question: null,
   };
   #worker;
   #ask;
@@ -325,6 +330,11 @@ class Session extends EventTarget {
 
   smooth(on) {
     this.#command('smooth', { on });
+  }
+
+  /** Answers the `question` of the state that has this number. */
+  answer(number, text) {
+    this.#command('answer', { number, text });
   }
 
   clearMessage() {
@@ -418,6 +428,8 @@ class Session extends EventTarget {
       this.#wheel = 0;
     }, canvas, { passive: false });
 
+    // A key that went down elsewhere, such as the Enter that closed a dialog, does not come up here.
+    const held = new Set();
     const key = (isDown) => (event) => {
       if (event.key === 'Control') {
         this.#input('button', isDown ? BUTTON.skip : BUTTON.noSkip);
@@ -426,6 +438,8 @@ class Session extends EventTarget {
       const code = KEYS[event.key] ?? this.#plainKey(event);
       if (!code || event.metaKey || event.altKey) return;
       event.preventDefault();
+      if (isDown) held.add(code);
+      else if (!held.delete(code)) return;
       this.#input('key', code, isDown);
     };
     on('keydown', key(true));

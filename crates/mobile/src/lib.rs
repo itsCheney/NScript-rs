@@ -12,6 +12,7 @@ mod android;
 mod api;
 #[cfg(not(target_family = "wasm"))]
 mod ffi;
+mod fonts;
 mod gestures;
 mod import;
 mod library;

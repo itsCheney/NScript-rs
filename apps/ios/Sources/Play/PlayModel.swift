@@ -40,6 +40,11 @@ final class PlayModel: ObservableObject {
         openError ?? state?.message ?? ""
     }
 
+    /// The question that waits for an answer.
+    var question: Question? {
+        stage == .playing && !isClosing ? state?.question : nil
+    }
+
     func start() async {
         guard !hasStarted else { return }
         hasStarted = true
@@ -147,6 +152,10 @@ final class PlayModel: ObservableObject {
     func clearMessage() { command("clearMessage") }
     func toggleAutomatic() { command("automatic", ["on": !(state?.isAutomatic ?? false)]) }
     func toggleSkip() { command("skip", ["on": !(state?.isSkipping ?? false)]) }
+
+    func answer(_ number: Int, _ text: String) {
+        command("answer", ["number": number, "text": text])
+    }
 
     /// The older pages or the log, the oldest first.
     func lines(_ call: String) async -> [String] {

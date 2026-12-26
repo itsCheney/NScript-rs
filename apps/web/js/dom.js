@@ -90,8 +90,11 @@ export function row({ title, symbol, text, value, onclick, href, danger, key }) 
 
 export const section = (title, ...content) => h('section', { class: 'section' }, h('h2', null, title), ...content);
 
-/** A dialog over the page. The browser keeps the focus inside it. */
-export function dialog({ title, className = '', content = [], actions = [], onClose }) {
+/**
+ * A dialog over the page. The browser keeps the focus inside it. One that is required does not
+ * go away with Escape or a click beside it.
+ */
+export function dialog({ title, className = '', content = [], actions = [], onClose, isRequired }) {
   const id = `dialog-${Math.random().toString(36).slice(2)}`;
   const node = h('dialog', { class: className, 'aria-labelledby': id },
     h('div', { class: 'dialog-body' },
@@ -99,9 +102,23 @@ export function dialog({ title, className = '', content = [], actions = [], onCl
       h('div', { class: 'dialog-content', tabindex: className === 'sheet' ? '0' : null }, ...content),
       h('div', { class: 'dialog-actions' }, ...actions)));
   node.addEventListener('click', (event) => {
-    if (event.target === node) node.close();
+    if (event.target === node && !isRequired) node.close();
   });
+  if (isRequired) {
+    node.setAttribute('closedby', 'none');
+    // A press beside it would take the focus, and the keyboard of a phone, out of a field.
+    node.addEventListener('mousedown', (event) => {
+      if (event.target === node) event.preventDefault();
+    });
+    node.addEventListener('cancel', (event) => event.preventDefault());
+    // Some browsers close at the second Escape whatever `cancel` says.
+    node.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.isComposing) event.preventDefault();
+    });
+  }
   node.addEventListener('close', () => {
+    // One that was opened again stays.
+    if (node.open) return;
     node.remove();
     onClose?.();
   });

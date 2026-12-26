@@ -11,7 +11,10 @@ use std::{
 
 use serde::Serialize;
 
-use crate::{library, unpack};
+use crate::{
+    library::{self, Places},
+    unpack,
+};
 use nscript_host::translate;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -20,6 +23,8 @@ pub struct Slot {
     pub number: u32,
     /// In milliseconds since 1970.
     pub saved_at: Option<u64>,
+    /// The scene, if the game was saved in this app.
+    pub picture: Option<PathBuf>,
 }
 
 /// The number of a slot from the name of its file.
@@ -64,7 +69,8 @@ fn files(game: &Path) -> Vec<PathBuf> {
 }
 
 /// The slots of a game, the newest first.
-pub fn slots(game: &Path) -> Vec<Slot> {
+pub fn slots(places: &Places) -> Vec<Slot> {
+    let game = &*places.game;
     let mut slots = Vec::<Slot>::new();
     for path in files(game) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
@@ -73,9 +79,14 @@ pub fn slots(game: &Path) -> Vec<Slot> {
             continue;
         };
         if !slots.iter().any(|slot| slot.number == number) {
+            let saved_at = library::modified(&game.join(&path));
+            let picture = places.save_picture(number);
+            // An older picture is of a save that another one has replaced.
+            let is_right = library::modified(&picture) >= saved_at && picture.is_file();
             slots.push(Slot {
                 number,
-                saved_at: library::modified(&game.join(&path)),
+                saved_at,
+                picture: is_right.then_some(picture),
             });
         }
     }
@@ -84,7 +95,9 @@ pub fn slots(game: &Path) -> Vec<Slot> {
 }
 
 /// Deletes a slot in every folder where it is.
-pub fn delete(game: &Path, number: u32) -> io::Result<()> {
+pub fn delete(places: &Places, number: u32) -> io::Result<()> {
+    _ = fs::remove_file(places.save_picture(number));
+    let game = &*places.game;
     for path in files(game) {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         if slot_number(&name.to_ascii_lowercase()) == Some(number) {
@@ -156,7 +169,14 @@ mod tests {
         ] {
             fs::write(old.join(name), name).unwrap();
         }
-        let mut numbers: Vec<_> = slots(&old).iter().map(|slot| slot.number).collect();
+        let places = |game: &Path| Places {
+            game: game.into(),
+            data: root.join("data"),
+        };
+        let mut numbers: Vec<_> = slots(&places(&old))
+            .iter()
+            .map(|slot| slot.number)
+            .collect();
         numbers.sort();
         assert_eq!(numbers, [1, 12]);
         let zip = root.join("saves.zip");
@@ -170,11 +190,27 @@ mod tests {
             b"sav/save1.dat"
         );
         assert!(!new.join("0.txt").exists());
-        delete(&new, 1).unwrap();
-        assert_eq!(slots(&new).len(), 1);
+        // A picture belongs to a save that is not newer.
+        let picture = places(&new).save_picture(1);
+        let has_picture = || {
+            let slots = slots(&places(&new));
+            let slot = slots.into_iter().find(|slot| slot.number == 1).unwrap();
+            slot.picture.is_some()
+        };
+        assert!(!has_picture());
+        library::write_whole(&picture, b"").unwrap();
+        assert!(has_picture());
+        let old_time = std::time::SystemTime::UNIX_EPOCH;
+        let file = File::options().write(true).open(&picture).unwrap();
+        file.set_modified(old_time).unwrap();
+        assert!(!has_picture());
+
+        delete(&places(&new), 1).unwrap();
+        assert!(!picture.exists());
+        assert_eq!(slots(&places(&new)).len(), 1);
         let one = File::open(old.join("save1.dat")).unwrap();
         assert_eq!(import(one, "save7.dat", &new).unwrap(), 1);
-        assert_eq!(slots(&new).len(), 2);
+        assert_eq!(slots(&places(&new)).len(), 2);
         let other = File::open(old.join("0.txt")).unwrap();
         assert!(import(other, "../save1.dat", &new).is_err());
         fs::remove_dir_all(root).unwrap();

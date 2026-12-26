@@ -34,6 +34,7 @@ export function savesScreen(app, { id }) {
   const list = h('div', { class: 'card' });
 
   const slotRow = (slot) => h('div', { class: 'row' },
+    app.picture(game, slot.picture, 'thumb slot', slot.savedAt),
     h('span', { class: 'row-main' },
       h('span', { class: 'row-title strong' }, t('slot', slot.number)),
       slot.savedAt != null && h('span', { class: 'row-text' }, savedAt(slot.savedAt))),

@@ -4,6 +4,7 @@
 //! from, and switches for what the player otherwise does with keys and the menu.
 
 use nscript_script::Encoding;
+use nscript_text::Font;
 use nscript_vm::Result;
 
 use crate::{Engine, engine::Wait, menu::Page};
@@ -26,6 +27,18 @@ impl Engine {
     /// Whether a page of the right-click menu is open.
     pub fn menu_is_open(&self) -> bool {
         self.menu.is_some()
+    }
+
+    /// Whether the player reads or chooses an answer now, so that the screen shows a scene of
+    /// the story and no page for saving or settings.
+    pub fn shows_story(&self) -> bool {
+        let reads = matches!(self.wait, Wait::TextClick { .. } | Wait::Choice);
+        reads || self.waits_in_text()
+    }
+
+    /// Uses this font before those of the game. Call it before the game runs.
+    pub fn prefer_font(&mut self, font: Font) {
+        self.text.fonts_mut().prefer(font);
     }
 
     /// Takes the text off the screen until the next click. Returns whether that was possible.

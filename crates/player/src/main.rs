@@ -16,13 +16,13 @@ use std::{
 };
 
 use nscript_audio::SoundBank;
-use nscript_engine::{Engine, Folder, Input, Key, Request, Waiting};
+use nscript_engine::{Edit, Engine, Folder, Input, Key, Request, Waiting};
 use nscript_host::{SoundPlayer, USAGE, View, holds_game, translate, translate_with};
 use nscript_text::Font;
 use winit::{
     application::ApplicationHandler,
-    dpi::{LogicalSize, PhysicalPosition},
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
+    event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop, OwnedDisplayHandle},
     keyboard::{Key as WindowKey, NamedKey},
     window::{Fullscreen, Window, WindowId},
@@ -92,6 +92,10 @@ struct Player {
     title: String,
     fullscreen: bool,
     alt_held: bool,
+    /// The player types a text, and an input method may help.
+    is_typing: bool,
+    /// An input method has something unfinished, so that keys are for it.
+    is_composing: bool,
     display: OwnedDisplayHandle,
     screen: Option<Screen>,
     use_card: bool,
@@ -175,8 +179,79 @@ impl Player {
                 self.set_fullscreen(fullscreen);
                 Ok(())
             }
+            Request::Saved(_) => Ok(()),
             Request::MoveCursor { x, y } => self.move_cursor(x, y),
             other => Err(format!("not supported yet: {other:?}").into()),
+        }
+    }
+
+    /// Lets input methods work only while the player types a text. Otherwise they would keep
+    /// the keys from the game.
+    fn follow_typing(&mut self) {
+        let caret = self.engine.caret();
+        let is_typing = caret.is_some();
+        let Some(Screen { window, .. }) = &self.screen else {
+            return;
+        };
+        if is_typing != self.is_typing {
+            window.set_ime_allowed(is_typing);
+            self.is_typing = is_typing;
+            self.is_composing = false;
+        }
+        if let Some(caret) = caret {
+            let size = window.inner_size();
+            let game = self.game_size();
+            let view = View::new(game, (size.width, size.height));
+            let (x, y) = view.to_window(game, caret.x, caret.y);
+            let (_, bottom) = view.to_window(game, caret.x, caret.y + caret.h);
+            let height = (bottom - y).max(1.0) as u32;
+            window.set_ime_cursor_area(PhysicalPosition::new(x, y), PhysicalSize::new(1, height));
+        }
+    }
+
+    /// A key while the player types a text. Returns whether it is used up.
+    fn type_key(&mut self, event: &KeyEvent) -> bool {
+        if !self.is_typing || self.is_composing {
+            return self.is_composing;
+        }
+        if !event.state.is_pressed() {
+            return false;
+        }
+        let edit = match &event.logical_key {
+            WindowKey::Named(NamedKey::Backspace) => Edit::Backspace,
+            WindowKey::Named(NamedKey::Delete) => Edit::Delete,
+            WindowKey::Named(NamedKey::ArrowLeft) => Edit::Left,
+            WindowKey::Named(NamedKey::ArrowRight) => Edit::Right,
+            WindowKey::Named(NamedKey::Home) => Edit::Home,
+            WindowKey::Named(NamedKey::End) => Edit::End,
+            WindowKey::Named(NamedKey::Space) | WindowKey::Character(_) => {
+                if let Some(text) = &event.text {
+                    self.engine.type_text(text);
+                }
+                return true;
+            }
+            // A held key must not answer the next question too.
+            WindowKey::Named(NamedKey::Enter) => return event.repeat,
+            _ => return false,
+        };
+        self.engine.edit(edit);
+        true
+    }
+
+    fn input_method(&mut self, event: Ime) {
+        match event {
+            Ime::Preedit(text, _) => {
+                self.is_composing = !text.is_empty();
+                self.engine.show_composition(&text);
+            }
+            Ime::Commit(text) => {
+                self.is_composing = false;
+                self.engine.type_text(&text);
+            }
+            Ime::Enabled | Ime::Disabled => {
+                self.is_composing = false;
+                self.engine.show_composition("");
+            }
         }
     }
 
@@ -309,6 +384,8 @@ impl ApplicationHandler for Player {
                     self.input(Input::WheelDown);
                 }
             }
+            WindowEvent::Ime(event) => self.input_method(event),
+            WindowEvent::KeyboardInput { event, .. } if self.type_key(&event) => {}
             WindowEvent::KeyboardInput { event, .. } => {
                 self.key(&event.logical_key, event.state.is_pressed(), event.repeat);
             }
@@ -328,6 +405,7 @@ impl ApplicationHandler for Player {
             return event_loop.set_control_flow(ControlFlow::WaitUntil(next_frame));
         }
         self.update();
+        self.follow_typing();
         if self.engine.waiting() == Waiting::Ended {
             return event_loop.exit();
         }
@@ -396,6 +474,8 @@ fn run(options: Options) -> Result<(), Box<dyn Error>> {
         title: "NScript-rs".into(),
         fullscreen: options.fullscreen,
         alt_held: false,
+        is_typing: false,
+        is_composing: false,
         display: event_loop.owned_display_handle(),
         screen: None,
         use_card: !options.no_gpu,

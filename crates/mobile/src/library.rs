@@ -84,6 +84,11 @@ impl Places {
         self.data.join("cover.png")
     }
 
+    /// The scene where the game was saved in a slot.
+    pub fn save_picture(&self, number: u32) -> PathBuf {
+        self.data.join("saves").join(format!("{number}.png"))
+    }
+
     fn info(&self) -> PathBuf {
         self.data.join("info.json")
     }
@@ -119,7 +124,7 @@ fn describe(id: String, places: &Places) -> Game {
         id,
         info,
         error,
-        saves: saves::slots(&places.game).len(),
+        saves: saves::slots(places).len(),
         continued_at: modified(&places.snapshot()),
         cover: existing(places.cover()),
         last_picture: existing(places.last_picture()),

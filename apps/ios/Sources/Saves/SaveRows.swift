@@ -10,12 +10,7 @@ struct LastPlaceRow: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            if let path = game.lastPicture {
-                FileImage(path: path, stamp: at)
-                    .frame(width: 92, height: 69)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .accessibilityHidden(true)
-            }
+            RowPicture(path: game.lastPicture, stamp: at)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Last place").fontWeight(.bold)
                 Text(momentText(at)).font(.subheadline).foregroundStyle(Theme.sub)
@@ -24,12 +19,36 @@ struct LastPlaceRow: View {
     }
 }
 
+/// The picture at the start of a row, or an empty place of the same size.
+private struct RowPicture: View {
+    let path: String?
+    /// The time of the save, as the next one writes the same file.
+    let stamp: Int64
+
+    var body: some View {
+        Group {
+            if let path {
+                FileImage(path: path, stamp: stamp)
+            } else {
+                ZStack {
+                    Theme.background
+                    Image(systemName: "photo").foregroundStyle(Theme.sub.opacity(0.5))
+                }
+            }
+        }
+        .frame(width: 92, height: 69)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityHidden(true)
+    }
+}
+
 struct SlotRow: View {
     let slot: Slot
     let delete: () -> Void
 
     var body: some View {
-        HStack {
+        HStack(spacing: 14) {
+            RowPicture(path: slot.picture, stamp: slot.savedAt ?? 0)
             VStack(alignment: .leading, spacing: 4) {
                 Text("Slot \(slot.number)").fontWeight(.bold)
                 if let savedAt = slot.savedAt {

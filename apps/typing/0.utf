@@ -1,0 +1,12 @@
+*define
+caption "Typing"
+game
+
+*start
+bg "#2b5876",1
+入力を試すためのゲームです。\
+input $0,"お名前は？","花子",12,0
+$0さん、こんにちは。\
+savegame 1
+おわり。\
+end

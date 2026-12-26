@@ -119,6 +119,8 @@ class PlaySession(private val app: NScriptApp, private val game: Long) {
 
     fun clearMessage() = send(request("clearMessage", "game" to game))
 
+    fun answer(number: Int, text: String) = send(request("answer", "game" to game, "number" to number, "text" to text))
+
     suspend fun pages(): List<String> = strings("pages")
 
     suspend fun log(): List<String> = strings("log")

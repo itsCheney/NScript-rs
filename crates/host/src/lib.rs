@@ -18,7 +18,7 @@ use nscript_script::ArgValue;
 pub use device::set_page_rate;
 pub use device::{Stream, open_device};
 pub use game::{holds_game, is_script_name};
-pub use language::{USAGE, set_language, translate, translate_with};
+pub use language::{USAGE, language, set_language, translate, translate_with};
 pub use sound::SoundPlayer;
 pub use view::View;
 

@@ -33,8 +33,9 @@ sleep 6
 picture 1-empty
 "$adb" shell am force-stop $app
 games=/sdcard/Android/data/$app/files/games
-"$adb" shell mkdir -p $games/demo
+"$adb" shell mkdir -p $games/demo $games/typing
 "$adb" push "$(dirname "$0")/../apps/demo/0.utf" $games/demo/0.utf
+"$adb" push "$(dirname "$0")/../apps/typing/0.utf" $games/typing/0.utf
 "$adb" shell am start -W -n $app/.MainActivity
 sleep 4
 picture 2-library
@@ -62,6 +63,31 @@ sleep 3
 "$adb" shell am start -W -n $app/.MainActivity
 sleep 5
 picture 8-continue
+# Typing an answer, held upright and sideways, and the picture of the save.
+"$adb" shell am force-stop $app
+"$adb" shell am start -W -n $app/.MainActivity --es open typing
+sleep 8
+"$adb" shell input tap 540 300
+sleep 4
+picture 10-question
+"$adb" shell input keyevent KEYCODE_BACK
+"$adb" shell input keyevent KEYCODE_BACK
+"$adb" shell settings put system user_rotation 1
+sleep 5
+"$adb" shell input text ab
+sleep 2
+picture 11-question-sideways
+"$adb" shell settings put system user_rotation 0
+sleep 4
+"$adb" shell input keyevent KEYCODE_ENTER
+sleep 3
+picture 12-answered
+"$adb" shell input tap 540 300
+sleep 3
+"$adb" shell am force-stop $app
+"$adb" shell am start -W -n $app/.MainActivity --es saves typing
+sleep 5
+picture 13-saves
 for language in zh-CN ja-JP; do
     "$adb" shell cmd locale set-app-locales $app --locales $language
     "$adb" shell am force-stop $app

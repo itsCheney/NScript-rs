@@ -351,6 +351,7 @@ impl Engine {
             _ if self.text_command(name, a)?
                 || self.save_command(name, a)?
                 || self.menu_command(name, a)?
+                || self.typing_command(name, a)?
                 || self.extra_command(name, a)?
                 || self.key_command(name, a)?
                 || self.link_command(name, a)?

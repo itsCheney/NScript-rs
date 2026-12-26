@@ -10,6 +10,7 @@
     <string name="back">戻る</string>
     <string name="close">閉じる</string>
     <string name="cancel">キャンセル</string>
+    <string name="ok">OK</string>
 
     <string name="empty_library">NScript は、お手持ちの NScripter・ONScripter 製ノベルゲームを遊ぶためのアプリです。</string>
     <string name="continue_game">続きから</string>
@@ -117,6 +118,11 @@
     <string name="section_text">文章</string>
     <string name="show_text">縦向きのとき画面の下に文章を表示</string>
     <string name="text_size">画面の下の文章の大きさ</string>
+    <string name="game_font">ゲームのフォント</string>
+    <string name="font_automatic">自動</string>
+    <string name="font_choose_another">別のフォントを選ぶ</string>
+    <string name="font_use_automatic">自動のフォントを使う</string>
+    <string name="game_font_note">次にゲームを開いたときから、すべてのゲームでこのフォントを使います。このフォントにない文字は、いつものフォントで表示します。</string>
     <string name="section_picture">画面</string>
     <string name="smooth">なめらか</string>
     <string name="sharp">くっきり</string>

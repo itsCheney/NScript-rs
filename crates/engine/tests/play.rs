@@ -8,7 +8,7 @@ mod font;
 use std::{cell::RefCell, io, rc::Rc};
 
 use nscript_engine::{
-    Assets, Engine, Input, Key, MemoryStorage, Request, SaveTime, Storage, Waiting,
+    Assets, Edit, Engine, Input, Key, MemoryStorage, Request, SaveTime, Storage, Waiting,
 };
 use nscript_script::{Dialect, Encoding, Env};
 use nscript_vm::Vm;
@@ -599,6 +599,51 @@ fn a_script_can_open_the_menu_and_ask() {
     game.press(2);
     assert_eq!((game.int(1), game.int(2), game.button_count()), (1, 0, 1));
     assert_eq!(game.press(1), Waiting::Click);
+}
+
+#[test]
+fn the_player_types_an_answer() {
+    let body = "*start\ninput $0,\"名前\",\"花子\",8,0\ninc %0\ninput $1,\"？\",\"x\",4,1\n\
+                inc %0\ninputstr $2,\"？\",20,0\ninc %0\nclick";
+    let mut game = Game::new(MENU, body);
+    let text = |game: &Game, n| {
+        let text = game.engine.vm().memory().str(n).to_vec();
+        String::from_utf8(text).unwrap()
+    };
+    let question = game.engine.question().unwrap();
+    assert_eq!((&*question.text, &*question.value), ("名前", "花子"));
+    assert_eq!((question.max_length, game.button_count()), (8, 1));
+
+    let before = game.engine.screen().pixels().to_vec();
+    game.engine.edit(Edit::Backspace);
+    game.engine.type_text("a s");
+    game.engine.show_composition("み");
+    assert!(game.engine.screen().pixels() != before);
+    let caret = game.engine.caret().unwrap();
+    assert!(caret.x > 320 - 60 && caret.x < 640);
+    assert_eq!(game.engine.question().unwrap().value, "花a s");
+    // A click beside the button and letters as keys do nothing.
+    game.engine.input(Input::Press(Key::Space));
+    game.click_at(0, 0);
+    game.engine.type_text("みみ");
+    assert_eq!(game.engine.question().unwrap().value, "花a sみ");
+    game.engine.input(Input::Press(Key::Enter));
+    game.after(0);
+    assert_eq!((text(&game, 0), game.int(0)), ("花a sみ".into(), 1));
+
+    // Going back keeps the default as it is. Otherwise all is full-width.
+    game.engine.type_text("b");
+    assert_eq!(game.engine.question().unwrap().value, "xｂ");
+    game.right_click();
+    assert_eq!((text(&game, 1), game.int(0)), ("x".into(), 2));
+
+    let number = game.engine.question().unwrap().number;
+    game.engine.answer(number - 1, "old");
+    assert_eq!((game.after(0), game.int(0)), (game.engine.waiting(), 2));
+    game.engine.answer(number, "new");
+    assert_eq!(game.after(0), Waiting::Click);
+    assert_eq!((text(&game, 2), game.int(0)), ("new".into(), 3));
+    assert!(game.engine.question().is_none() && game.engine.caret().is_none());
 }
 
 #[test]

@@ -6,8 +6,9 @@ import {
   settings, save, encodingOf, setEncoding,
 } from './settings.js';
 import {
-  h, button, card, row, icon, page, section, dialog,
+  h, button, card, row, icon, page, section, dialog, toast,
 } from './dom.js';
+import { isIos } from './device.js';
 import { iosNote, showsIosNote } from './library.js';
 import { chooseLanguage } from './app.js';
 
@@ -52,6 +53,73 @@ function textSection(app) {
       h('span', { class: 'small-a', 'aria-hidden': 'true', lang: 'ja' }, 'あ'),
       slider,
       h('span', { class: 'large-a', 'aria-hidden': 'true', lang: 'ja' }, 'あ'))));
+}
+
+/** The player's own font for all games, or null. Undefined until the engine said so. */
+let ownFont;
+
+function fontSection(app) {
+  const value = h('span', { class: 'row-value' });
+  const show = () => {
+    value.textContent = ownFont === undefined ? '…' : ownFont?.name ?? t('font_automatic');
+  };
+  show();
+  app.engine.call({ call: 'font' }).then((font) => {
+    ownFont = font;
+    show();
+  }, (error) => toast(error.message));
+
+  const change = async (work) => {
+    value.textContent = '…';
+    try {
+      ownFont = await work();
+    } catch (error) {
+      toast(error.message);
+    }
+    show();
+    app.rerender();
+  };
+  const input = h('input', {
+    // No `accept` on iPhones: they would grey out font files.
+    type: 'file', hidden: true, accept: isIos ? null : '.ttf,.otf,.ttc,font/*',
+    onchange: () => {
+      const file = input.files[0];
+      input.value = '';
+      if (file) change(() => app.engine.setFont(file));
+    },
+  });
+  const open = () => {
+    if (ownFont === undefined) return;
+    if (!ownFont) {
+      input.click();
+      return;
+    }
+    const pick = (title, key, act) => row({
+      title, key, onclick: () => {
+        node.close();
+        act();
+      },
+    });
+    const node = dialog({
+      title: t('game_font'),
+      className: 'menu',
+      content: [
+        h('p', { class: 'quiet' }, ownFont.name),
+        pick(t('choose_font'), 'choose-font', () => input.click()),
+        pick(t('automatic_fonts'), 'automatic-fonts', () => change(async () => {
+          await app.engine.call({ call: 'removeFont' });
+          return null;
+        })),
+      ],
+      actions: [button(t('cancel'), () => node.close(), { kind: 'text' })],
+    });
+  };
+  return h('div', { class: 'section' },
+    card(
+      h('button', { type: 'button', class: 'row', 'data-key': 'font', onclick: open },
+        h('span', { class: 'row-main row-title' }, t('game_font')), value),
+      input),
+    h('p', { class: 'quiet' }, t('font_explained')));
 }
 
 function encodingSection(app, id) {
@@ -119,6 +187,7 @@ export function settingsScreen(app, { id }) {
       ], settings.language, chooseLanguage)),
       game && encodingSection(app, id),
       textSection(app),
+      !game && fontSection(app),
       section(t('section_picture'), choice('smooth', t('section_picture'),
         [[true, t('smooth')], [false, t('sharp')]], settings.smooth, setting(app, 'smooth'))),
       section(t('section_skip'), choice('skip', t('section_skip'),

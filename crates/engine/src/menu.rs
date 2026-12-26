@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use nscript_render::{Rect, Sprite, Transparency, Window};
+use nscript_render::{Rect, Sprite, Surface, Transparency, Window};
 use nscript_script::{Encoding, VarRef};
 use nscript_text::{Extent, PausedPage, Style};
 use nscript_vm::{Result, Vm};
@@ -110,6 +110,8 @@ pub(crate) enum Page {
     Load,
     /// A question or a message.
     Ask(Action),
+    /// `input`: the player types in `Extras::typing`.
+    Type,
     /// An old page of text, by its position in `Saving::pages`.
     Log(usize),
     /// The text window is gone until a click.
@@ -341,6 +343,7 @@ impl Engine {
             Page::Save => self.draw_slots(false),
             Page::Load => self.draw_slots(true),
             Page::Ask(action) => self.draw_question(&action),
+            Page::Type => self.draw_typing(),
             Page::Log(index) => {
                 self.window = window;
                 let page = self.saving.pages[index].clone();
@@ -453,6 +456,14 @@ impl Engine {
                     Action::Reset | Action::End | Action::Message(_) => self.close_menu(),
                 }
             }
+            (Page::Type, 1) => {
+                self.menu_sound(YES);
+                self.end_typing(true);
+            }
+            (Page::Type, -1) => {
+                self.menu_sound(NO);
+                self.end_typing(false);
+            }
             (Page::Log(index), 1 | -2) if index > 0 => self.open_menu(Page::Log(index - 1)),
             // This closes the menu behind the last page.
             (Page::Log(index), 2 | -3) => self.open_menu(Page::Log(index + 1)),
@@ -509,8 +520,8 @@ impl Engine {
     pub(crate) fn encode(&self, text: &str) -> Vec<u8> {
         let codec = codec(self.vm.dialect().encoding);
         let text = codec.encode(text).0;
-        // In front of half-width text, as scripts write it.
-        match text.is_ascii() && !self.vm.dialect().is_ponscripter() {
+        // In front of half-width text, as scripts write it. In UTF-8 it would be shown.
+        match text.is_ascii() && !self.is_english() && !self.vm.dialect().is_ponscripter() {
             true => [b"`", &*text].concat(),
             false => text.into_owned(),
         }
@@ -566,17 +577,27 @@ impl Engine {
         }
     }
 
-    fn menu_pitch(&self) -> [i32; 2] {
+    pub(crate) fn accept_word(&self) -> &'static str {
+        self.words().answers[2]
+    }
+
+    pub(crate) fn menu_pitch(&self) -> [i32; 2] {
         let style = &self.menu_settings.style;
         [0, 1].map(|i| style.size[i].saturating_add(style.space[i]).max(1))
     }
 
-    fn menu_width(&mut self, text: &[u8]) -> i32 {
+    pub(crate) fn menu_width(&mut self, text: &[u8]) -> i32 {
         self.text.text_width(text, &self.menu_settings.style)
     }
 
+    /// White text as an image.
+    pub(crate) fn draw_line(&mut self, text: &[u8]) -> Surface {
+        let style = &self.menu_settings.style;
+        self.text.draw_sprite(text, style, &[0xffffff], true)
+    }
+
     /// Adds a line that the player can choose. `number` is what choosing it means.
-    fn add_line(&mut self, number: i32, text: &[u8], x: i32, y: i32, is_empty: bool) {
+    pub(crate) fn add_line(&mut self, number: i32, text: &[u8], x: i32, y: i32, is_empty: bool) {
         let [over, normal, empty] = self.menu_settings.colors;
         let colors = [if is_empty { empty } else { normal }, over];
         let style = &self.menu_settings.style;
@@ -591,8 +612,8 @@ impl Engine {
         });
     }
 
-    /// Adds white text in the middle of the screen.
-    fn add_label(&mut self, text: &[u8], y: i32) {
+    /// Adds white text in the middle of the screen. Returns its height.
+    pub(crate) fn add_label(&mut self, text: &[u8], y: i32) -> i32 {
         let mut style = self.menu_settings.style.clone();
         let width = self.menu_width(text);
         let room = self.screen.width() as i32;
@@ -606,9 +627,11 @@ impl Engine {
         let image = self.text.draw_sprite(text, &style, &[0xffffff], !is_long);
         let mut sprite = Sprite::from_premultiplied(image, crate::text::still(1), self.now);
         (sprite.x, sprite.y) = ((room - sprite.width() as i32) / 2, y);
+        let height = sprite.height() as i32;
         if let Some(menu) = &mut self.menu {
             menu.labels.push(sprite);
         }
+        height
     }
 
     fn draw_items(&mut self) {
@@ -671,10 +694,7 @@ impl Engine {
         let pitch = self.menu_pitch();
         let screen = self.screen.rect();
         let y = (screen.h - 3 * pitch[1]) / 2;
-        self.add_label(&text, y);
-        let labels = self.menu.as_ref().map(|menu| &menu.labels);
-        let label = labels.and_then(|labels| labels.last());
-        let height = label.map_or(0, |label| label.height() as i32);
+        let height = self.add_label(&text, y);
         let y = y + height.max(pitch[1]) + pitch[1];
         let answers: Vec<_> = answers.iter().map(|answer| self.encode(answer)).collect();
         let width = self.menu_width(&text).clamp(10 * pitch[0], screen.w);
@@ -742,7 +762,7 @@ impl Engine {
             let y = if down { area.y + third * 2 } else { area.y };
             // The area works even if the game has no picture for it.
             let nothing = || {
-                let empty = nscript_render::Surface::new(1, 1, 0);
+                let empty = Surface::new(1, 1, 0);
                 Sprite::from_premultiplied(empty, crate::text::still(1), self.now)
             };
             self.buttons.add(Button {

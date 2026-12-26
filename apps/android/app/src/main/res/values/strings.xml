@@ -11,6 +11,7 @@
     <string name="back">Back</string>
     <string name="close">Close</string>
     <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
 
     <string name="empty_library">NScript plays old Japanese visual novels made with NScripter or ONScripter that you bring.</string>
     <string name="continue_game">Continue</string>
@@ -121,6 +122,11 @@
     <string name="show_text">Show text under the picture when upright</string>
     <string name="text_size">Size of the text under the picture</string>
     <string name="text_sample" translatable="false">あ</string>
+    <string name="game_font">Game font</string>
+    <string name="font_automatic">Automatic</string>
+    <string name="font_choose_another">Choose another font</string>
+    <string name="font_use_automatic">Use the automatic fonts</string>
+    <string name="game_font_note">All games use this font, from the next time you open them. Characters that it lacks come from the usual fonts.</string>
     <string name="section_picture">Picture</string>
     <string name="smooth">Smooth</string>
     <string name="sharp">Sharp pixels</string>

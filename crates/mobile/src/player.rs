@@ -26,6 +26,7 @@ use nscript_text::Font;
 use serde::Serialize;
 
 use crate::{
+    fonts,
     gestures::{Gestures, Phase, Situation, Touch},
     library::{self, Places},
     screen::{Screen, Target},
@@ -53,6 +54,8 @@ const PICTURE_WIDTH: u32 = 640;
 
 pub struct Config {
     pub places: Places,
+    /// The folder of all games' data, where the player's own font is.
+    pub data: PathBuf,
     /// Fonts for Japanese, then for Chinese.
     pub fonts: [Option<PathBuf>; 2],
     pub soundfont: Option<PathBuf>,
@@ -103,8 +106,22 @@ pub struct State {
     pub is_skipping: bool,
     /// A page of the right-click menu is open.
     pub menu_is_open: bool,
+    /// What the game asks the player to type. The answer goes back with its number.
+    pub question: Option<Question>,
     /// Something that the player should know, or why the game failed.
     pub message: Option<String>,
+}
+
+/// See [`nscript_engine::Question`].
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Question {
+    pub number: u32,
+    pub text: String,
+    pub value: String,
+    pub max_length: usize,
+    pub is_wide: bool,
+    pub is_number: bool,
 }
 
 #[derive(Default)]
@@ -177,6 +194,8 @@ pub enum Command {
     /// A tap that is not on the picture.
     Next,
     Smooth(bool),
+    /// The answer to the question with this number.
+    Answer(u32, String),
     ClearMessage,
     /// The answer comes when everything is saved.
     Pause(Sender<()>),
@@ -250,6 +269,10 @@ struct Game {
     /// What the screen shows.
     shown: Option<SurfaceKey>,
     has_cover: bool,
+    /// The last picture of the story, and for which text it is: how many pages had ended
+    /// before it, and the length of its page.
+    scene: Option<([usize; 2], Surface)>,
+    was_in_story: bool,
     is_paused: bool,
     kept_at: Instant,
     kept_pages: usize,
@@ -282,6 +305,7 @@ impl Clock {
 fn open(config: Config, shared: &Arc<Shared>) -> Result<Game, Box<dyn Error>> {
     let time = SystemTime::now().duration_since(UNIX_EPOCH);
     let seed = time.map_or(1, |time| time.as_nanos() as u64);
+    let own_font = fonts::chosen(&config.data).map(|(font, _)| font);
     let mut fonts = config.fonts;
     let mut engine = Engine::open_as(&config.places.game, config.encoding, seed, |encoding| {
         if encoding == Encoding::Gbk {
@@ -291,8 +315,12 @@ fn open(config: Config, shared: &Arc<Shared>) -> Result<Game, Box<dyn Error>> {
             .iter()
             .flatten()
             .filter_map(|path| fs::read(path).ok());
-        data.filter_map(Font::new).collect()
+        // The player's own is enough if there is no other.
+        data.filter_map(Font::new).chain(own_font.clone()).collect()
     })?;
+    if let Some(font) = own_font {
+        engine.prefer_font(font);
+    }
     if let Some(skips) = config.skips_new_text {
         engine.set_skips_new_text(skips);
     }
@@ -322,6 +350,8 @@ fn open(config: Config, shared: &Arc<Shared>) -> Result<Game, Box<dyn Error>> {
         place: (size.0, size.1, 1.0),
         smooth: config.smooth,
         shown: None,
+        scene: None,
+        was_in_story: false,
         is_paused: false,
         kept_at: Instant::now(),
         kept_pages: 0,
@@ -411,6 +441,7 @@ impl Game {
                 self.log_error(&message);
                 self.shared.change(|state| state.message = Some(message));
             }
+            Request::Saved(number) => self.write_save_picture(number),
             // A phone has no windows and no pointer.
             Request::Fullscreen(_) | Request::MoveCursor { .. } => {}
             other => self.log_error(&format!("not supported yet: {other:?}")),
@@ -467,6 +498,7 @@ impl Game {
                     screen.set_smooth(smooth);
                 }
             }
+            Command::Answer(number, text) => self.engine.answer(number, &text),
             Command::ClearMessage => self.shared.change(|state| state.message = None),
             Command::Pause(_done) => self.pause(),
             Command::Resume => self.go_on(),
@@ -564,7 +596,16 @@ impl Game {
             let extra = pages.len().saturating_sub(MAX_PAGES);
             pages.drain(..extra);
         }
+        self.remember_scene(page.as_ref().map_or(0, String::len));
         let engine = &self.engine;
+        let question = engine.question().map(|question| Question {
+            number: question.number,
+            text: question.text,
+            value: question.value,
+            max_length: question.max_length,
+            is_wide: question.is_wide,
+            is_number: question.is_number,
+        });
         self.shared.change(|state| {
             state.finished_pages += finished.len();
             // While the menu is open the text stays as it was.
@@ -576,6 +617,7 @@ impl Game {
                 Waiting::Button(_) => WaitsFor::Button,
                 _ => WaitsFor::Time,
             };
+            state.question = question;
             state.is_automatic = engine.is_automatic();
             state.is_skipping = engine.is_skipping();
             state.menu_is_open = engine.menu_is_open();
@@ -630,8 +672,10 @@ impl Game {
         self.kept_pages = self.shared.lock().state.finished_pages;
         self.engine.save_globals();
         for request in self.engine.take_requests() {
-            if let Request::Warning(message) = request {
-                self.shared.log(message);
+            match request {
+                Request::Warning(message) => self.shared.log(message),
+                Request::Saved(_) => self.carry_out(request),
+                _ => {}
             }
         }
         // Before the first text the old place is worth more.
@@ -639,14 +683,47 @@ impl Game {
             if let Err(e) = library::write_whole(&self.places.snapshot(), &snapshot) {
                 self.shared.log(format!("cannot keep the place: {e}"));
             }
-            if !self.engine.menu_is_open() {
-                self.write_picture(self.places.last_picture());
+            let path = self.places.last_picture();
+            match &self.scene {
+                Some((_, scene)) if self.engine.menu_is_open() => {
+                    self.write_picture_of(scene, path)
+                }
+                _ if self.engine.menu_is_open() => {}
+                _ => self.write_picture(path),
             }
         }
     }
 
+    /// Keeps the picture of each new page. When the game is saved, its page for saving can
+    /// already be on the screen.
+    fn remember_scene(&mut self, page_length: usize) {
+        let text = [self.shared.lock().state.finished_pages, page_length];
+        let shows_story = self.engine.shows_story() && !self.engine.is_skipping();
+        let is_new = self.scene.as_ref().is_none_or(|(of, _)| *of != text) || !self.was_in_story;
+        if shows_story && is_new {
+            self.scene = Some((text, self.engine.screen().clone()));
+        }
+        self.was_in_story = shows_story;
+    }
+
+    fn write_save_picture(&self, number: i32) {
+        let Ok(number) = u32::try_from(number) else {
+            return;
+        };
+        let path = self.places.save_picture(number);
+        match &self.scene {
+            Some((_, scene)) => self.write_picture_of(scene, path),
+            // The one of an older save would be wrong.
+            None => _ = fs::remove_file(path),
+        }
+    }
+
     fn write_picture(&self, path: PathBuf) {
-        let result = png(self.engine.screen());
+        self.write_picture_of(self.engine.screen(), path);
+    }
+
+    fn write_picture_of(&self, picture: &Surface, path: PathBuf) {
+        let result = png(picture);
         let result = result.and_then(|data| Ok(library::write_whole(&path, &data)?));
         if let Err(e) = result {
             self.shared.log(format!("{}: {e}", path.display()));

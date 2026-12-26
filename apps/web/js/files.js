@@ -354,8 +354,9 @@ export class Files {
     const store = transaction.objectStore('files');
     let mayFree = false;
     for (const path of changed) {
-      // Only games and what is known about them are kept, and only when they are whole.
-      if (!/^\/(games|data)\//.test(path) || path.includes('/.')) continue;
+      // Only games and what is known about them are kept, and games only when they are whole:
+      // a copy that is not at its end has a name with a dot.
+      if (!/^\/(games|data)\//.test(path) || (path.startsWith('/games/') && path.includes('/.'))) continue;
       const node = this.find(path);
       if (node && !(node instanceof Folder)) {
         store.put(node.record(), path);

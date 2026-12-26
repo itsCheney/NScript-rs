@@ -6,7 +6,7 @@ use std::sync::Arc;
 use encoding_rs::Encoding;
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Angle, Transform};
-use swash::{CacheKey, FontRef, GlyphId};
+use swash::{CacheKey, FontRef, GlyphId, LocalizedString, StringId};
 
 /// Glyphs kept before the cache is emptied.
 const CACHE_LIMIT: usize = 4096;
@@ -56,6 +56,23 @@ impl Font {
             offset: self.offset,
             key: self.key,
         }
+    }
+
+    /// The name of its family, in one of these languages if it has one, such as `ja`.
+    pub fn name(&self, languages: &[&str]) -> Option<String> {
+        let font = self.get();
+        let names = || {
+            let strings = font.localized_strings();
+            strings.filter(|name| name.id() == StringId::Family && name.is_decodable())
+        };
+        let is = |name: &LocalizedString<'_>, wanted: &str| name.language().starts_with(wanted);
+        let found = languages
+            .iter()
+            .find_map(|wanted| names().find(|name| is(name, wanted)));
+        let found = found.or_else(|| names().find(|name| is(name, "en")));
+        let found = found.or_else(|| names().next())?.to_string();
+        let found = found.trim();
+        (!found.is_empty()).then(|| found.to_owned())
     }
 
     pub fn has(&self, ch: char) -> bool {
@@ -166,6 +183,8 @@ pub(crate) struct Look {
 /// The fonts of a game. Ponscripter has up to eight, one for each combination of styles.
 /// ONScripter has one.
 pub struct Fonts {
+    /// The player's choice, which is used for every style.
+    preferred: Option<Font>,
     default: Font,
     faces: [Option<Font>; 8],
     fallbacks: Vec<Font>,
@@ -176,6 +195,7 @@ pub struct Fonts {
 impl Fonts {
     pub fn new(default: Font) -> Self {
         Self {
+            preferred: None,
             default,
             faces: [const { None }; 8],
             fallbacks: Vec::new(),
@@ -192,6 +212,12 @@ impl Fonts {
         }
     }
 
+    /// Uses this font before all others.
+    pub fn prefer(&mut self, font: Font) {
+        self.preferred = Some(font);
+        self.cache.clear();
+    }
+
     /// Adds a font for characters that the font in use and those added before do not have.
     pub fn add_fallback(&mut self, font: Font) {
         self.fallbacks.push(font);
@@ -202,6 +228,7 @@ impl Fonts {
     fn find(&self, number: u8, ch: char) -> (&Font, GlyphId) {
         let face = self.face(number);
         std::iter::once(face)
+            .chain(Some(self.own_face(number)))
             .chain(&self.fallbacks)
             .map(|font| (font, font.glyph_id(ch)))
             .find(|(_, glyph)| *glyph != 0)
@@ -209,6 +236,13 @@ impl Fonts {
     }
 
     fn face(&self, number: u8) -> &Font {
+        self.preferred
+            .as_ref()
+            .unwrap_or_else(|| self.own_face(number))
+    }
+
+    /// The font that the game has for a style.
+    fn own_face(&self, number: u8) -> &Font {
         let face = self.faces.get(usize::from(number));
         face.and_then(Option::as_ref).unwrap_or(&self.default)
     }

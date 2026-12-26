@@ -39,6 +39,7 @@ mod skip;
 mod sounds;
 mod storage;
 mod text;
+mod typing;
 
 pub use assets::Assets;
 pub use engine::{Engine, Request, Waiting};
@@ -47,3 +48,4 @@ pub use input::{Input, Key};
 #[cfg(target_family = "wasm")]
 pub use storage::set_utc_offset;
 pub use storage::{Folder, LocalTime, MemoryStorage, SaveTime, Storage};
+pub use typing::{Edit, Question};

@@ -25,6 +25,8 @@ struct Game: Decodable, Identifiable, Hashable {
 struct Slot: Decodable, Identifiable {
     let number: Int
     let savedAt: Int64?
+    /// The scene of the save, if the game was saved in this app.
+    let picture: String?
 
     var id: Int { number }
 }
@@ -54,6 +56,24 @@ enum Stage: String, Decodable {
     case failed
 }
 
+/// What the game asks the player to type.
+struct Question: Decodable {
+    /// Another one for each question. The answer goes back with it.
+    let number: Int
+    let text: String
+    /// What is in the field at first.
+    let value: String
+    let maxLength: Int
+    /// ASCII characters become full-width ones, which count as 2.
+    let isWide: Bool
+    let isNumber: Bool
+}
+
+/// The font that the player chose for all games.
+struct FontInfo: Decodable {
+    let name: String
+}
+
 /// What the play screen shows around the picture.
 struct PlayState: Decodable {
     let revision: UInt64
@@ -67,6 +87,7 @@ struct PlayState: Decodable {
     let isAutomatic: Bool
     let isSkipping: Bool
     let menuIsOpen: Bool
+    let question: Question?
     let message: String?
 }
 

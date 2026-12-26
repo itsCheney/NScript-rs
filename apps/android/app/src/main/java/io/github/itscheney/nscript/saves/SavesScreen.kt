@@ -11,9 +11,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,6 +51,7 @@ import io.github.itscheney.nscript.engine.Engine
 import io.github.itscheney.nscript.engine.Slot
 import io.github.itscheney.nscript.engine.request
 import io.github.itscheney.nscript.library.GamePicture
+import io.github.itscheney.nscript.library.SavePicture
 import io.github.itscheney.nscript.library.savedAt
 import io.github.itscheney.nscript.ui.Card
 import io.github.itscheney.nscript.ui.CardRow
@@ -124,9 +125,14 @@ fun SavesScreen(model: AppViewModel, id: String) {
             if (slots.isEmpty()) CardRow(stringResource(R.string.no_saves))
             for (slot in slots) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp),
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    SavePicture(
+                        slot.picture,
+                        Modifier.padding(vertical = 4.dp).width(92.dp).height(69.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(stringResource(R.string.slot, slot.number), fontWeight = FontWeight.Bold)
                         slot.savedAt?.let {

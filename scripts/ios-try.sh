@@ -18,8 +18,9 @@ xcrun simctl install "$device" "$app"
 xcrun simctl launch "$device" $id
 sleep 5
 data=$(xcrun simctl get_app_container "$device" $id data)
-mkdir -p "$data/Documents/demo"
+mkdir -p "$data/Documents/demo" "$data/Documents/typing"
 cp "$(dirname "$0")/../apps/demo/0.utf" "$data/Documents/demo"
+cp "$(dirname "$0")/../apps/typing/0.utf" "$data/Documents/typing"
 result=0
 TEST_RUNNER_PICTURES=$PWD/$out xcodebuild -quiet -project apps/ios/NScript.xcodeproj -scheme NScript \
     -configuration Release -destination "id=$device" -derivedDataPath apps/ios/build \

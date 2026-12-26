@@ -228,6 +228,7 @@ fn time_volumes_and_the_screen() {
                 getbgmvol %8\nisfull %9\nmenu_full\nisfull %10\ninput $0,\"Name?\",\"Ann\",8,0\n\
                 movemousecursor 3,4\nclick";
     let mut game = Game::new("defbgm 0\ndefmp3vol 40", body);
+    game.input(Input::Press(Key::Enter));
     assert_eq!(
         [0, 1, 2, 3, 4, 5].map(|n| game.int(n)),
         [26, 12, 23, 9, 41, 5]

@@ -283,6 +283,21 @@ const requests = {
     await files.store();
     return count;
   },
+  async setFont(file) {
+    files.isFull = files.isUnreadable = false;
+    files.put('/chosen/font', new ChosenFile(file));
+    try {
+      const font = call({ call: 'setFont', path: '/chosen/font', name: file.name });
+      await files.store();
+      return font;
+    } catch (error) {
+      if (files.isFull || error.name === 'QuotaExceededError') throw coded('full');
+      if (files.isUnreadable || error.name === 'NotReadableError') throw coded('unreadable');
+      throw error;
+    } finally {
+      files.remove('/chosen/font', false);
+    }
+  },
   open,
   /** A question about the game that is open. */
   ask: (question) => call({ call: question, game: play.game }),

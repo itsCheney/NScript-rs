@@ -45,9 +45,11 @@ class MainActivity : ComponentActivity() {
         openFrom(intent)
     }
 
-    /** Tests can name a game to open, in debug builds only. */
+    /** Tests can name a game to open, or whose saves to show, in debug builds only. */
     private fun openFrom(intent: Intent) {
-        if (BuildConfig.DEBUG) intent.getStringExtra("open")?.let(model::openDirectly)
+        if (!BuildConfig.DEBUG) return
+        intent.getStringExtra("open")?.let(model::openDirectly)
+        intent.getStringExtra("saves")?.let { model.show(Screen.Saves(it)) }
     }
 
     override fun onStart() {

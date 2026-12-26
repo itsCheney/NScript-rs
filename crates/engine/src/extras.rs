@@ -22,6 +22,7 @@ use crate::{
     menu::MenuSettings,
     saving::Saving,
     text::{hex, still},
+    typing::Typing,
 };
 
 /// Volumes for music, sound effects and voices.
@@ -46,6 +47,9 @@ pub(crate) struct Extras {
     /// `windowchip`: a sprite that belongs to the text window.
     pub(crate) window_sprite: Option<u32>,
     fullscreen: bool,
+    /// The question that the player answers by typing, and how many there were.
+    pub(crate) typing: Option<Typing>,
+    pub(crate) typed: u32,
     /// `langjp` and `langen`: the language that the script is writing now. `None` is both.
     written: Option<Language>,
     /// `showlangjp` and `showlangen` in Ponscripter games: the language that is shown.
@@ -72,6 +76,8 @@ impl Default for Extras {
             transparent_buttons: false,
             held: false,
             fullscreen: false,
+            typing: None,
+            typed: 0,
             written: None,
             shown: Language::English,
             line_is_hidden: false,
@@ -248,8 +254,6 @@ impl Engine {
             }
 
             "definereset" => self.define_reset()?,
-            // There is no way to type yet, so the variable gets the default.
-            "input" => self.store_str(a.target(0), a.bytes(2).to_vec())?,
             "isfull" => self.store(a.target(0), self.extras.fullscreen.into())?,
             "menu_window" | "menu_full" => {
                 let fullscreen = name == "menu_full";
@@ -419,6 +423,7 @@ impl Engine {
         self.extras = Extras {
             fullscreen: self.extras.fullscreen,
             volumes: self.extras.volumes,
+            typed: self.extras.typed,
             ..Extras::default()
         };
         self.redraw_all();

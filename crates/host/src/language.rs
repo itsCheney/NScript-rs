@@ -24,6 +24,15 @@ pub fn set_language(code: &str) {
     LANGUAGE.store(language, Relaxed);
 }
 
+/// The code of the chosen language.
+pub fn language() -> &'static str {
+    match LANGUAGE.load(Relaxed) {
+        CHINESE => "zh",
+        JAPANESE => "ja",
+        _ => "en",
+    }
+}
+
 /// The text in the chosen language.
 pub fn translate(english: &'static str) -> &'static str {
     look_up(english, LANGUAGE.load(Relaxed))
@@ -54,6 +63,11 @@ const TEXTS: &[(&str, &str, &str)] = &[
         "This game is closed.",
         "此游戏已关闭。",
         "このゲームは終了しています。",
+    ),
+    (
+        "This file is not a font that games can use. Choose a TTF, OTF or TTC file.",
+        "此文件不是游戏可用的字体。请选择 TTF、OTF 或 TTC 文件。",
+        "このファイルはゲームで使えるフォントではありません。TTF、OTF、TTC のファイルを選んでください。",
     ),
     (
         "There is no such import.",

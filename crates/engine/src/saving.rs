@@ -300,7 +300,11 @@ impl Engine {
         let name = self.slot_name(number);
         self.plan_lua("save", Purpose::Save, vec![Value::Number(number.into())]);
         self.save_globals();
-        self.write_file(&name, &data)
+        let is_written = self.write_file(&name, &data);
+        if is_written {
+            self.requests.push(Request::Saved(number));
+        }
+        is_written
     }
 
     /// Loads a slot. Returns whether there was a game to load. The present game goes on if not.

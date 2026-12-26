@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 package io.github.itscheney.nscript.settings
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -19,18 +23,22 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,11 +52,20 @@ import io.github.itscheney.nscript.AppViewModel
 import io.github.itscheney.nscript.BuildConfig
 import io.github.itscheney.nscript.R
 import io.github.itscheney.nscript.Screen
+import io.github.itscheney.nscript.add.displayName
+import io.github.itscheney.nscript.add.safeName
+import io.github.itscheney.nscript.engine.Engine
+import io.github.itscheney.nscript.engine.fontName
+import io.github.itscheney.nscript.engine.request
 import io.github.itscheney.nscript.play.ButtonSide
 import io.github.itscheney.nscript.ui.Card
 import io.github.itscheney.nscript.ui.CardRow
 import io.github.itscheney.nscript.ui.Page
 import io.github.itscheney.nscript.ui.SectionTitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 private val encodings = listOf(null, "Shift-JIS", "GBK", "UTF-8")
 
@@ -62,7 +79,14 @@ fun SettingsScreen(model: AppViewModel, id: String?) {
     } else {
         stringResource(R.string.settings_for, game.title)
     }
-    Page(title = title, onBack = model::back) {
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(model.error) {
+        model.error?.let {
+            model.error = null
+            snackbar.showSnackbar(it)
+        }
+    }
+    Page(title = title, onBack = model::back, snackbar = snackbar) {
         Section(stringResource(R.string.section_text)) {
             Card {
                 Row(
@@ -93,6 +117,7 @@ fun SettingsScreen(model: AppViewModel, id: String?) {
                     Text(stringResource(R.string.text_sample), fontSize = 26.sp)
                 }
             }
+            if (id == null) GameFont(model)
         }
         Section(stringResource(R.string.section_picture)) {
             Choice(
@@ -178,6 +203,88 @@ private fun <T> Choice(options: List<Pair<T, String>>, chosen: T, onChoose: (T) 
                 }
             }
         }
+    }
+}
+
+/** The player's own font, which all games use before theirs. */
+@Composable
+private fun GameFont(model: AppViewModel) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val folders = model.app.folders
+    var name by remember { mutableStateOf<String?>(null) }
+    var isChoosing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        model.runEngine { name = fontName(Engine.call(request("font", "folders" to folders.json()))) }
+    }
+    val pick = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch { model.runEngine { name = setFont(context, model, uri) } }
+        }
+    }
+    // Providers often give fonts a wrong type, so every file can be picked.
+    val choose = { pick.launch(arrayOf("*/*")) }
+
+    Card {
+        CardRow(
+            stringResource(R.string.game_font),
+            value = name ?: stringResource(R.string.font_automatic),
+            onClick = { if (name == null) choose() else isChoosing = true },
+        )
+    }
+    Text(
+        stringResource(R.string.game_font_note),
+        Modifier.padding(horizontal = 6.dp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (isChoosing) {
+        AlertDialog(
+            onDismissRequest = { isChoosing = false },
+            title = { Text(stringResource(R.string.game_font)) },
+            text = {
+                Column {
+                    CardRow(
+                        stringResource(R.string.font_choose_another),
+                        onClick = {
+                            isChoosing = false
+                            choose()
+                        },
+                    )
+                    CardRow(
+                        stringResource(R.string.font_use_automatic),
+                        onClick = {
+                            isChoosing = false
+                            scope.launch {
+                                model.runEngine {
+                                    Engine.call(request("removeFont", "folders" to folders.json()))
+                                    name = null
+                                }
+                            }
+                        },
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { isChoosing = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+/** Copies the picked file and lets the engine take it as the font. Returns its name. */
+private suspend fun setFont(context: Context, model: AppViewModel, uri: Uri): String? {
+    val copy = File(context.cacheDir, "incoming-font")
+    try {
+        val name = withContext(Dispatchers.IO) {
+            checkNotNull(context.contentResolver.openInputStream(uri)).use { from ->
+                copy.outputStream().use { from.copyTo(it) }
+            }
+            displayName(context.contentResolver, uri)?.let(::safeName) ?: "font.ttf"
+        }
+        val folders = model.app.folders.json()
+        return fontName(Engine.call(request("setFont", "folders" to folders, "path" to copy.path, "name" to name)))
+    } finally {
+        copy.delete()
     }
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The settings for all games, and for one game if it was opened from that game.
 struct SettingsScreen: View {
@@ -13,6 +14,9 @@ struct SettingsScreen: View {
                 EncodingSection(id: id)
             }
             TextSection()
+            if id == nil {
+                FontSection()
+            }
             PictureSection()
             SkipSection()
             SideSection()
@@ -82,6 +86,112 @@ private struct TextSection: View {
             Text("Text")
         }
         .listRowBackground(Theme.card)
+    }
+}
+
+/// The player's own font for all games.
+private struct FontSection: View {
+    /// `nil` leaves the fonts to the games and the app.
+    @State private var name: String?
+    @State private var showsPicker = false
+    @State private var message: String?
+
+    var body: some View {
+        Section {
+            // Only on this row, which is always there: on the section they would be on every row.
+            fontRow
+                .task { await load() }
+                .fileImporter(isPresented: $showsPicker, allowedContentTypes: [UTType.font]) { result in
+                    if case .success(let url) = result {
+                        Task { await choose(url) }
+                    }
+                }
+                .alert("Game font", isPresented: showsMessage) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(message ?? "")
+                }
+            if name != nil {
+                Button("Choose another font") {
+                    showsPicker = true
+                }
+                Button("Use the automatic fonts") {
+                    Task { await remove() }
+                }
+            }
+        } footer: {
+            Text("All games use this font, from the next time you open them. Characters that it lacks come from the usual fonts.")
+        }
+        .listRowBackground(Theme.card)
+    }
+
+    private var fontRow: some View {
+        Button {
+            showsPicker = true
+        } label: {
+            HStack {
+                Text("Game font").foregroundStyle(Theme.ink)
+                Spacer()
+                Group {
+                    if let name {
+                        Text(verbatim: name)
+                    } else {
+                        Text("Automatic")
+                    }
+                }
+                .foregroundStyle(Theme.sub)
+            }
+        }
+    }
+
+    private var showsMessage: Binding<Bool> {
+        Binding(get: { message != nil }, set: { if !$0 { message = nil } })
+    }
+
+    private func request(_ call: String) -> [String: Any] {
+        ["call": call, "folders": Paths.folders]
+    }
+
+    private func load() async {
+        do {
+            let font: FontInfo? = try await Engine.optionalValue(request("font"))
+            name = font?.name
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func choose(_ url: URL) async {
+        var request = self.request("setFont")
+        request["name"] = url.lastPathComponent
+        let complete = request
+        do {
+            name = try await inBackground { () -> String in
+                let hasAccess = url.startAccessingSecurityScopedResource()
+                defer {
+                    if hasAccess { url.stopAccessingSecurityScopedResource() }
+                }
+                var chosen = ""
+                try coordinatedRead(url) { actual in
+                    var withPath = complete
+                    withPath["path"] = actual.path
+                    let font: FontInfo = try Engine.callNow(withPath)
+                    chosen = font.name
+                }
+                return chosen
+            }
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func remove() async {
+        do {
+            try await Engine.run(request("removeFont"))
+            name = nil
+        } catch {
+            message = error.localizedDescription
+        }
     }
 }
 

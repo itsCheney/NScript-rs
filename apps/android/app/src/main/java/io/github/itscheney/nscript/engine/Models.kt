@@ -61,11 +61,12 @@ data class Game(
     }
 }
 
-data class Slot(val number: Int, val savedAt: Long?) {
+/** `picture` is the path of a small picture, which the next save to this slot replaces. */
+data class Slot(val number: Int, val savedAt: Long?, val picture: String?) {
     companion object {
         fun list(json: JSONArray) = List(json.length()) {
             val slot = json.getJSONObject(it)
-            Slot(slot.getInt("number"), slot.longOrNull("savedAt"))
+            Slot(slot.getInt("number"), slot.longOrNull("savedAt"), slot.stringOrNull("picture"))
         }
     }
 }
@@ -105,6 +106,32 @@ data class ReceiverState(
     }
 }
 
+/** The font of all games that the player chose: its name, or null. */
+fun fontName(answer: Any): String? = (answer as? JSONObject)?.getString("name")
+
+/** What the game asks the player to type. The answer goes back with its number. */
+data class Question(
+    val number: Int,
+    val text: String,
+    /** What the field starts with. */
+    val value: String,
+    val maxLength: Int,
+    /** Every character counts as a full-width one. */
+    val isWide: Boolean,
+    val isNumber: Boolean,
+) {
+    companion object {
+        fun of(json: JSONObject) = Question(
+            number = json.getInt("number"),
+            text = json.getString("text"),
+            value = json.getString("value"),
+            maxLength = json.getInt("maxLength"),
+            isWide = json.getBoolean("isWide"),
+            isNumber = json.getBoolean("isNumber"),
+        )
+    }
+}
+
 enum class Stage { Loading, Playing, Ended, Failed }
 
 /** What the app shows around the picture of a running game. */
@@ -116,6 +143,7 @@ data class PlayState(
     val page: String = "",
     val isAutomatic: Boolean = false,
     val isSkipping: Boolean = false,
+    val question: Question? = null,
     val message: String? = null,
 ) {
     companion object {
@@ -132,6 +160,7 @@ data class PlayState(
             page = json.getString("page"),
             isAutomatic = json.getBoolean("isAutomatic"),
             isSkipping = json.getBoolean("isSkipping"),
+            question = json.optJSONObject("question")?.let(Question::of),
             message = json.stringOrNull("message"),
         )
     }

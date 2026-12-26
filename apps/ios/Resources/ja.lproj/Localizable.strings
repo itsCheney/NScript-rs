@@ -119,3 +119,7 @@
 "Shows older text." = "前の文章を表示します。";
 "Slide to a choice" = "選択肢まで指を滑らせる";
 "The choice under your finger lights up. Lift to choose it. A tap just beside a small button also counts." = "指の下の選択肢が光り、離すと決定します。小さなボタンは少し外れて押しても反応します。";
+"Game font" = "ゲームのフォント";
+"Choose another font" = "別のフォントを選ぶ";
+"All games use this font, from the next time you open them. Characters that it lacks come from the usual fonts." = "次にゲームを開いたときから、すべてのゲームでこのフォントを使います。このフォントにない文字は、通常のフォントで表示します。";
+"Use the automatic fonts" = "自動のフォントに戻す";

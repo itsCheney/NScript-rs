@@ -4,6 +4,7 @@
 //   node scripts/web-try.mjs <chromium|firefox|webkit> <folder for pictures>
 // Needs the npm package playwright and its browser.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -14,6 +15,8 @@ const playwright = createRequire(join(process.cwd(), 'x.js'))('playwright');
 const [, , name = 'chromium', pictures = 'pictures'] = process.argv;
 const root = new URL('../target/web/', import.meta.url).pathname;
 const demo = new URL('../apps/demo/0.utf', import.meta.url).pathname;
+// A game that asks for a name and then saves.
+const typing = readFileSync(new URL('../apps/typing/0.utf', import.meta.url), 'utf8');
 const types = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
@@ -103,6 +106,31 @@ try {
   assert.equal(stage, 'playing');
   await shows('continued', [25, 52, 70]);
   console.log(`${name}: played, left and went on`);
+
+  // Typing an answer, and the picture of a save.
+  await page.goBack();
+  await page.waitForTimeout(1000);
+  await page.evaluate(async (text) => {
+    const { app } = await import('./js/app.js');
+    const file = new File([text], '0.utf');
+    await app.engine.addFolder([{ path: 'typing/0.utf', file }], 'typing', () => {});
+    await app.refresh();
+    app.start(app.game('Typing'), false);
+  }, typing);
+  await state("state.page.includes('ゲームです') && state.waitsFor === 'click'");
+  await tap(300, 150);
+  const dialog = page.getByRole('dialog', { name: 'お名前は？' });
+  await dialog.getByRole('textbox').fill('Taro', { timeout: 20000 });
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await state("state.page.includes('Taro') && state.waitsFor === 'click' && !state.question");
+  await tap(300, 150);
+  await state("state.page.includes('おわり') && state.waitsFor === 'click'");
+  const slots = await page.evaluate(async () => {
+    const { app } = await import('./js/app.js');
+    return app.engine.call({ call: 'saves', id: 'Typing' });
+  });
+  assert.ok(slots[0]?.picture, `no picture of the save: ${JSON.stringify(slots)}`);
+  console.log(`${name}: typed an answer and saved`);
 } catch (error) {
   await picture('failed').catch(() => {});
   console.error(error);

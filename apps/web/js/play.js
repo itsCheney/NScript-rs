@@ -7,6 +7,7 @@ import { hasMouse } from './device.js';
 import {
   h, button, icon, iconButton, dialog,
 } from './dom.js';
+import { askDialog } from './ask.js';
 import { fit, portrait, landscape } from './layout.js';
 
 const LABELS = {
@@ -36,6 +37,8 @@ export function playScreen(app, { game, resumes }) {
   let wakeLock = null;
   let messageTimer = 0;
   let barTimer = 0;
+  let asked = null; // number of the last question
+  let askBox = null;
   let isPinned = false;
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -287,9 +290,33 @@ export function playScreen(app, { game, resumes }) {
     messageTimer = setTimeout(clear, 10000);
   }
 
+  function closeAsk() {
+    askBox?.close();
+    askBox = null;
+  }
+
+  function ask(question) {
+    if ((question?.number ?? null) === asked) return;
+    const wasOpen = askBox !== null;
+    closeAsk();
+    asked = question?.number ?? null;
+    if (question) {
+      askBox = askDialog(question, (text) => {
+        askBox = null;
+        // The page was away in the meantime; this click may start the sound again.
+        if (!paused.hidden) paused.click();
+        session.answer(question.number, text);
+        canvas.focus({ preventScroll: true });
+      });
+    } else if (wasOpen) {
+      canvas.focus({ preventScroll: true });
+    }
+  }
+
   function update() {
     if (isOver || failure) return;
     const state = session.state;
+    ask(state.stage === 'playing' ? state.question : null);
     if (state.stage === 'ended') {
       app.toLibrary();
       return;
@@ -382,6 +409,7 @@ export function playScreen(app, { game, resumes }) {
   view.dispose = () => {
     isOver = true;
     listeners.abort();
+    closeAsk();
     clearTimeout(messageTimer);
     clearTimeout(barTimer);
     wakeLock?.release().catch(() => {});

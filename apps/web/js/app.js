@@ -32,7 +32,7 @@ let view = null;
 const pictures = new Map();
 
 export const app = {
-  version: '0.1.1',
+  version: '0.1.2',
   engine: null,
   /** Null until the first answer. */
   games: null,
@@ -102,7 +102,7 @@ export const app = {
   },
 
   /** The picture of a game, or a coloured tile with its title while there is none. */
-  picture(game, path, className = '') {
+  picture(game, path, className = '', stamp = game.continuedAt) {
     let hash = 0;
     const title = game.title ?? game.id;
     for (const letter of title) hash = (hash * 31 + letter.codePointAt(0)) | 0;
@@ -110,7 +110,7 @@ export const app = {
       h('span', { class: 'picture-title', 'aria-hidden': 'true' }, title));
     if (!path) return node;
     // The engine writes new pictures to the same file.
-    const key = `${path}|${game.continuedAt}`;
+    const key = `${path}|${stamp}`;
     let kept = pictures.get(key);
     if (!kept) {
       kept = { url: null };

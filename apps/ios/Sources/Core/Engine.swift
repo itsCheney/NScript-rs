@@ -46,6 +46,21 @@ enum Engine {
         }
     }
 
+    /// A request whose result can be null.
+    static func optionalValue<Value: Decodable>(_ request: [String: Any]) async throws -> Value? {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Value?, Error>) in
+            others.async {
+                done.resume(with: Result<Value?, Error> {
+                    let answer: Answer<Value> = try decode(try encode(request))
+                    if let error = answer.error {
+                        throw EngineError(message: error)
+                    }
+                    return answer.ok
+                })
+            }
+        }
+    }
+
     /// A request without a result. Returns when the engine has carried it out.
     static func run(_ request: [String: Any]) async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in

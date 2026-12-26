@@ -5,8 +5,11 @@ import io.github.itscheney.nscript.add.safeName
 import io.github.itscheney.nscript.engine.EngineException
 import io.github.itscheney.nscript.engine.Game
 import io.github.itscheney.nscript.engine.PlayState
+import io.github.itscheney.nscript.engine.Question
+import io.github.itscheney.nscript.engine.Slot
 import io.github.itscheney.nscript.engine.Stage
 import io.github.itscheney.nscript.engine.answerOf
+import io.github.itscheney.nscript.engine.fontName
 import io.github.itscheney.nscript.engine.request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -40,11 +43,37 @@ class EngineJsonTest {
             JSONObject(
                 """{"revision":3,"stage":"playing","title":"","width":640,"height":480,"page":"x",
                 "finishedPages":0,"waitsFor":"click","isAutomatic":true,"isSkipping":false,
-                "menuIsOpen":false,"message":null}""",
+                "menuIsOpen":false,"question":null,"message":null}""",
             ),
         )
         assertEquals(Stage.Playing, state.stage)
+        assertNull(state.question)
         assertNull(state.message)
+    }
+
+    @Test
+    fun questionOfAGame() {
+        val question = Question.of(
+            JSONObject(
+                """{"number":2,"text":"Name?","value":"A","maxLength":12,"isWide":true,"isNumber":false}""",
+            ),
+        )
+        assertEquals(Question(2, "Name?", "A", 12, isWide = true, isNumber = false), question)
+    }
+
+    @Test
+    fun savesWithAndWithoutPictures() {
+        val slots = Slot.list(
+            JSONArray("""[{"number":1,"savedAt":7,"picture":"/p.png"},{"number":2,"savedAt":null,"picture":null}]"""),
+        )
+        assertEquals(Slot(1, 7, "/p.png"), slots[0])
+        assertEquals(Slot(2, null, null), slots[1])
+    }
+
+    @Test
+    fun theOwnFont() {
+        assertEquals("Mine", fontName(answerOf("""{"ok":{"name":"Mine"}}""")))
+        assertNull(fontName(answerOf("""{"ok":null}""")))
     }
 
     @Test
